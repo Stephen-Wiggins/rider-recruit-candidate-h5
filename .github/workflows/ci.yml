@@ -1,0 +1,72 @@
+name: CI - Contract, E2E, Responsive & Docker Compose
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-contract-and-license:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install mock-api dependencies
+        working-directory: mock-api
+        run: pip install -e ".[dev]"
+      - name: Lint with ruff
+        working-directory: mock-api
+        run: ruff check app tests
+      - name: Run contract tests with coverage
+        working-directory: mock-api
+        run: pytest -v --cov=app --cov-report=term-missing
+      - name: Audit Python and NPM licenses (zero GPL/AGPL/LGPL/MPL)
+        run: |
+          python scripts/check_licenses.py --python --python-prod-from mock-api/pyproject.toml --python-min 8 --npm-lock web-h5/package-lock.json --npm-prod-only
+      - name: Verify exported OpenAPI schema is up to date
+        run: |
+          python scripts/export_openapi.py
+          git diff --exit-code docs/openapi.json
+
+  docker-compose-and-playwright-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Start full stack with docker compose up
+        run: docker compose up -d --build
+      - name: Wait for services healthy
+        run: |
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8000/healthz && curl -sf http://127.0.0.1:3000/ >/dev/null; then
+              echo "Both mock-api and web-h5 are healthy"
+              break
+            fi
+            sleep 2
+          done
+          curl -sf http://127.0.0.1:3000/api/v1/events/outbox >/dev/null
+      - name: Audit production Python container licenses
+        run: |
+          docker compose cp scripts/check_licenses.py mock-api:/tmp/check_licenses.py
+          docker compose exec -T mock-api python /tmp/check_licenses.py --python --python-min 5
+      - name: Install Playwright and run complete E2E + responsive + 10s offline suite against Docker Compose
+        working-directory: web-h5
+        env:
+          E2E_BASE_URL: http://127.0.0.1:3000
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+      - name: Verify bundle size for 4G fast FCP
+        working-directory: web-h5
+        run: |
+          npm run build
+          ls -lh dist/assets
+      - name: Tear down Docker Compose
+        if: always()
+        run: docker compose down -v

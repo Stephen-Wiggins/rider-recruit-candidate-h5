@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Strict SPDX AND/OR license compliance checker for both Python (mock-api) and Node (web-h5)."""
+
+from __future__ import annotations
+
+import argparse
+import importlib.metadata
+import json
+import re
+import sys
+import tomllib
+from pathlib import Path
+
+ALLOWED_IDS = {
+    "MIT",
+    "MIT-0",
+    "APACHE-2.0",
+    "APACHE 2.0",
+    "APACHE SOFTWARE LICENSE",
+    "BSD",
+    "BSD-2-CLAUSE",
+    "BSD-3-CLAUSE",
+    "BSD-3-CLAUSE-CLEAR",
+    "BSD LICENSE",
+    "ISC",
+    "0BSD",
+    "PSF-2.0",
+    "PYTHON-2.0",
+    "POSTGRESQL",
+    "UNLICENSE",
+    "CC0-1.0",
+    "ZLIB",
+    "BLUEOAK-1.0.0",
+}
+
+FORBIDDEN_SUBSTRINGS = ("GPL", "AGPL", "LGPL", "MPL", "CDDL", "SSPL", "CPAL", "EPL")
+TOOLING_EXCLUDES = {"pip", "setuptools", "wheel"}
+
+
+def _normalize_atom(raw: str) -> str:
+    s = raw.strip().strip("()").strip()
+    upper = s.upper()
+    aliases = {
+        "MIT LICENSE": "MIT",
+        "THE MIT LICENSE (MIT)": "MIT",
+        "APACHE LICENSE 2.0": "APACHE-2.0",
+        "APACHE LICENSE, VERSION 2.0": "APACHE-2.0",
+        "APACHE-2": "APACHE-2.0",
+        "BSD 3-CLAUSE": "BSD-3-CLAUSE",
+        "BSD 3-CLAUSE LICENSE": "BSD-3-CLAUSE",
+        "3-CLAUSE BSD LICENSE": "BSD-3-CLAUSE",
+        "NEW BSD LICENSE": "BSD-3-CLAUSE",
+        "BSD 2-CLAUSE": "BSD-2-CLAUSE",
+        "2-CLAUSE BSD LICENSE": "BSD-2-CLAUSE",
+        "ISC LICENSE (ISCL)": "ISC",
+        "ISC LICENSE": "ISC",
+        "PYTHON SOFTWARE FOUNDATION LICENSE": "PSF-2.0",
+    }
+    return aliases.get(upper, upper)
+
+
+def evaluate_spdx(expr: str) -> bool:
+    if not expr or not expr.strip():
+        return False
+    raw_tokens = re.findall(r"\(|\)|\bAND\b|\bOR\b|(?:(?!\(|\)|\bAND\b|\bOR\b).)+", expr.strip())
+    norm_tokens = [t.strip() for t in raw_tokens if t.strip()]
+
+    pos = 0
+
+    def parse_or() -> bool:
+        nonlocal pos
+        val = parse_and()
+        while pos < len(norm_tokens) and norm_tokens[pos] == "OR":
+            pos += 1
+            rhs = parse_and()
+            val = val or rhs
+        return val
+
+    def parse_and() -> bool:
+        nonlocal pos
+        val = parse_primary()
+        while pos < len(norm_tokens) and norm_tokens[pos] == "AND":
+            pos += 1
+            rhs = parse_primary()
+            val = val and rhs
+        return val
+
+    def parse_primary() -> bool:
+        nonlocal pos
+        if pos >= len(norm_tokens):
+            return False
+        tok = norm_tokens[pos]
+        if tok == "(":
+            pos += 1
+            val = parse_or()
+            if pos < len(norm_tokens) and norm_tokens[pos] == ")":
+                pos += 1
+            return val
+        pos += 1
+        atom = _normalize_atom(tok)
+        if any(bad in atom for bad in FORBIDDEN_SUBSTRINGS):
+            return False
+        return atom in ALLOWED_IDS
+
+    return parse_or() and pos == len(norm_tokens)
+
+
+def extract_python_license(dist: importlib.metadata.Distribution) -> str:
+    meta = dist.metadata
+    spdx = (meta.get("License-Expression") or "").strip()
+    if spdx:
+        return spdx
+    classifiers = [
+        c.split("::")[-1].strip()
+        for c in (meta.get_all("Classifier") or [])
+        if c.startswith("License ::")
+    ]
+    if classifiers:
+        return " OR ".join(classifiers)
+    lic = (meta.get("License") or "").strip()
+    if lic and len(lic) <= 120 and "\n" not in lic:
+        return lic
+    if lic:
+        first = lic.splitlines()[0].strip()
+        if "MIT" in first.upper():
+            return "MIT"
+        if "APACHE" in first.upper():
+            return "Apache-2.0"
+        if "BSD" in first.upper():
+            return "BSD-3-Clause"
+    return "UNKNOWN"
+
+
+def _pkg_name_from_req(req: str) -> str:
+    return re.split(r"[\s\[<>=!~;@]", req.strip(), maxsplit=1)[0].strip().lower().replace("_", "-")
+
+
+def _collect_prod_python_names(pyproject_path: Path) -> set[str]:
+    data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+    roots = [_pkg_name_from_req(r) for r in data.get("project", {}).get("dependencies", [])]
+    visited: set[str] = set()
+    queue = list(roots)
+    while queue:
+        cur = queue.pop()
+        if not cur or cur in visited:
+            continue
+        visited.add(cur)
+        try:
+            dist = importlib.metadata.distribution(cur)
+        except importlib.metadata.PackageNotFoundError:
+            continue
+        for req in dist.requires or []:
+            # Skip optional extra-only dependencies
+            if "extra ==" in req or "extra==" in req:
+                continue
+            dep = _pkg_name_from_req(req)
+            if dep and dep not in visited:
+                queue.append(dep)
+    return visited
+
+
+def check_python_packages(min_count: int, prod_pyproject: Path | None = None) -> list[str]:
+    violations: list[str] = []
+    allowed_names = _collect_prod_python_names(prod_pyproject) if prod_pyproject else None
+    checked = 0
+    for dist in sorted(importlib.metadata.distributions(), key=lambda d: (d.metadata.get("Name") or "").lower()):
+        name = (dist.metadata.get("Name") or "unknown").strip()
+        norm = name.lower().replace("_", "-")
+        if norm in TOOLING_EXCLUDES or norm == "rider-recruit-mock-api":
+            continue
+        if allowed_names is not None and norm not in allowed_names:
+            continue
+        checked += 1
+        lic = extract_python_license(dist)
+        if not evaluate_spdx(lic):
+            violations.append(f"[python] {name}: disallowed/unknown license '{lic}'")
+    if checked < min_count:
+        violations.append(f"[python] expected >= {min_count} packages, found only {checked} (guard against empty env)")
+    mode = "prod-graph" if prod_pyproject else "all-installed"
+    print(f"Python license audit ({mode}) checked {checked} packages; violations={len(violations)}")
+    return violations
+
+
+def check_npm_lockfile(lock_path: Path, prod_only: bool) -> list[str]:
+    if not lock_path.exists():
+        return [f"[npm] lockfile not found: {lock_path}"]
+    data = json.loads(lock_path.read_text(encoding="utf-8"))
+    packages = data.get("packages", {})
+    violations: list[str] = []
+    checked = 0
+    for pkg_path, info in sorted(packages.items()):
+        if not pkg_path:
+            continue
+        if prod_only and info.get("dev", False):
+            continue
+        checked += 1
+        lic = info.get("license")
+        if isinstance(lic, dict):
+            lic = lic.get("type", "")
+        if not lic:
+            lic = "UNKNOWN"
+        if not evaluate_spdx(str(lic)):
+            violations.append(f"[npm] {pkg_path}: disallowed/unknown license '{lic}'")
+    min_expected = 2 if prod_only else 10
+    if checked < min_expected:
+        violations.append(f"[npm] expected >= {min_expected} packages, found only {checked}")
+    print(f"NPM license audit ({'prod' if prod_only else 'all'}) checked {checked} packages; violations={len(violations)}")
+    return violations
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--python", action="store_true", help="Check installed Python packages")
+    parser.add_argument("--python-prod-from", type=Path, default=None, help="Audit only runtime dependency graph from pyproject.toml")
+    parser.add_argument("--python-min", type=int, default=8)
+    parser.add_argument("--npm-lock", type=Path, default=None, help="Path to package-lock.json")
+    parser.add_argument("--npm-prod-only", action="store_true", help="Only audit non-dev npm packages")
+    args = parser.parse_args()
+
+    violations: list[str] = []
+    if args.python:
+        violations.extend(check_python_packages(args.python_min, prod_pyproject=args.python_prod_from))
+    if args.npm_lock is not None:
+        violations.extend(check_npm_lockfile(args.npm_lock, prod_only=args.npm_prod_only))
+
+    if violations:
+        for v in violations:
+            print("FAIL:", v, file=sys.stderr)
+        return 1
+    print("OK: All checked dependencies satisfy MIT / Apache-2.0 / BSD / ISC / PSF / PostgreSQL policy.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

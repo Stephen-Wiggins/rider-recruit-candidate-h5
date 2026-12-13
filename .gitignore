@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+mock-api/.venv/
+web-h5/node_modules/
+web-h5/dist/
+web-h5/test-results/
+web-h5/playwright-report/
+.DS_Store

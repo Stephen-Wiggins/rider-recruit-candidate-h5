@@ -1,0 +1,139 @@
+{
+  "generatedAt": "2026-12-13T17:32:21.767Z",
+  "totalChecks": 12,
+  "allPassed": true,
+  "checks": [
+    {
+      "screen": "consent",
+      "width": 375,
+      "height": 812,
+      "fontScalePct": 100,
+      "scrollWidth": 375,
+      "clientWidth": 375,
+      "overflowX": false,
+      "aiBannerVisible": true,
+      "screenshot": "docs/screenshots/01-consent-375w-100pct.png"
+    },
+    {
+      "screen": "consent",
+      "width": 390,
+      "height": 844,
+      "fontScalePct": 100,
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "overflowX": false,
+      "aiBannerVisible": true,
+      "screenshot": "docs/screenshots/02-consent-390w-100pct.png"
+    },
+    {
+      "screen": "consent",
+      "width": 414,
+      "height": 896,
+      "fontScalePct": 100,
+      "scrollWidth": 414,
+      "clientWidth": 414,
+      "overflowX": false,
+      "aiBannerVisible": true,
+      "screenshot": "docs/screenshots/03-consent-414w-100pct.png"
+    },
+    {
+      "screen": "consent",
+      "width": 375,
+      "height": 812,
+      "fontScalePct": 150,
+      "scrollWidth": 375,
+      "clientWidth": 375,
+      "overflowX": false,
+      "aiBannerVisible": true,
+      "screenshot": "docs/screenshots/04-consent-375w-150pct.png"
+    },
+    {
+      "screen": "chat-complete",
+      "width": 375,
+      "height": 812,
+      "fontScalePct": 100,
+      "scrollWidth": 375,
+      "clientWidth": 375,
+      "overflowX": false,
+      "aiBannerVisible": true,
+      "screenshot": "docs/screenshots/05-chat-375w-100pct.png"
+    },
+    {
+      "screen": "chat-complete",
+      "width": 390,
+      "height": 844,
+      "fontScalePct": 100,
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "overflowX": false,
+      "aiBannerVisible": true,
+      "screenshot": "docs/screenshots/06-chat-390w-100pct.png"
+    },
+    {
+      "screen": "chat-complete",
+      "width": 414,
+      "height": 896,
+      "fontScalePct": 100,
+      "scrollWidth": 414,
+      "clientWidth": 414,
+      "overflowX": false,
+      "aiBannerVisible": true,
+      "screenshot": "docs/screenshots/07-chat-414w-100pct.png"
+    },
+    {
+      "screen": "chat-complete",
+      "width": 375,
+      "height": 812,
+      "fontScalePct": 150,
+      "scrollWidth": 375,
+      "clientWidth": 375,
+      "overflowX": false,
+      "aiBannerVisible": true,
+      "screenshot": "docs/screenshots/08-chat-375w-150pct.png"
+    },
+    {
+      "screen": "booking-result",
+      "width": 375,
+      "height": 812,
+      "fontScalePct": 100,
+      "scrollWidth": 375,
+      "clientWidth": 375,
+      "overflowX": false,
+      "aiBannerVisible": true,
+      "screenshot": "docs/screenshots/09-booking-375w-100pct.png"
+    },
+    {
+      "screen": "booking-result",
+      "width": 414,
+      "height": 896,
+      "fontScalePct": 150,
+      "scrollWidth": 414,
+      "clientWidth": 414,
+      "overflowX": false,
+      "aiBannerVisible": true,
+      "screenshot": "docs/screenshots/10-booking-414w-150pct.png"
+    },
+    {
+      "screen": "privacy-center",
+      "width": 375,
+      "height": 812,
+      "fontScalePct": 100,
+      "scrollWidth": 375,
+      "clientWidth": 375,
+      "overflowX": false,
+      "aiBannerVisible": true,
+      "screenshot": "docs/screenshots/11-privacy-375w-100pct.png"
+    },
+    {
+      "screen": "privacy-center",
+      "width": 390,
+      "height": 844,
+      "fontScalePct": 150,
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "overflowX": false,
+      "aiBannerVisible": true,
+      "screenshot": "docs/screenshots/12-privacy-390w-150pct.png"
+    }
+  ]
+}
