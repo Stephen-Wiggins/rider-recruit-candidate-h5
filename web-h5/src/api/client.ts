@@ -31,7 +31,8 @@ async function request<T>(
   path: string,
   options: RequestInit = {},
   sessionToken?: string | null,
-  timeoutMs = 10_000
+  timeoutMs = 10_000,
+  expectedStatus?: number
 ): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -43,12 +44,14 @@ async function request<T>(
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   let resp: Response;
+  let text: string;
   try {
     resp = await fetch(`${API_BASE}${path}`, {
       ...options,
       headers,
       signal: options.signal ?? controller.signal,
     });
+    text = await resp.text();
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       throw new ApiClientError(408, 'REQUEST_TIMEOUT', '请求超时，请检查网络后重试');
@@ -57,14 +60,13 @@ async function request<T>(
   } finally {
     window.clearTimeout(timer);
   }
-  const text = await resp.text();
   let data: unknown = null;
   try {
     data = text ? JSON.parse(text) : null;
   } catch {
     data = null;
   }
-  if (!resp.ok) {
+  if (!resp.ok || (expectedStatus !== undefined && resp.status !== expectedStatus)) {
     const errObj = (data && typeof data === 'object' ? data : {}) as {
       code?: string;
       message?: string;
@@ -72,7 +74,7 @@ async function request<T>(
     throw new ApiClientError(
       resp.status,
       errObj.code || `HTTP_${resp.status}`,
-      errObj.message || '请求失败，请稍后重试'
+      errObj.message || `服务端返回非预期状态码（HTTP ${resp.status}），请稍后重试`
     );
   }
   return data as T;
@@ -206,13 +208,19 @@ export function exportPrivacyCopy(sessionToken: string): Promise<Record<string, 
   return request<Record<string, unknown>>('/privacy/export', {}, sessionToken);
 }
 
-export function withdrawConsent(sessionToken: string): Promise<PrivacyWithdrawResponse> {
-  return request<PrivacyWithdrawResponse>(
+export async function withdrawConsent(sessionToken: string): Promise<PrivacyWithdrawResponse> {
+  const data = await request<unknown>(
     '/privacy/withdraw',
     {
       method: 'POST',
       body: JSON.stringify({ confirm: true, reason: 'candidate_self_withdraw' }),
     },
-    sessionToken
+    sessionToken,
+    10_000,
+    200
   );
+  if (!data || typeof data !== 'object' || (data as { deleted?: unknown }).deleted !== true) {
+    throw new ApiClientError(200, 'INVALID_WITHDRAW_RESPONSE', '服务端未返回合法的删除确认（deleted !== true）');
+  }
+  return data as PrivacyWithdrawResponse;
 }

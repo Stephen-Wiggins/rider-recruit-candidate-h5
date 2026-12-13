@@ -290,7 +290,7 @@ test.describe('Rider Recruit Candidate H5 - Complete Acceptance Suite (AC1-AC7)'
     expect(await page.evaluate(() => window.localStorage.length)).toBeGreaterThan(0);
     await context.setOffline(false);
 
-    // 5b) Server HTTP 500 & timeout on withdraw must show honest error, offer retry, and keep session intact
+    // 5b) Server HTTP 500, timeout, HTTP 200 {"deleted":"false"}, HTTP 202 {"deleted":true} MUST NOT clear session or claim success
     let withdrawAttempt = 0;
     await page.route('**/api/v1/privacy/withdraw', async (route) => {
       withdrawAttempt += 1;
@@ -302,6 +302,18 @@ test.describe('Rider Recruit Candidate H5 - Complete Acceptance Suite (AC1-AC7)'
         });
       } else if (withdrawAttempt === 2) {
         await route.abort('timedout');
+      } else if (withdrawAttempt === 3) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ deleted: 'false' }),
+        });
+      } else if (withdrawAttempt === 4) {
+        await route.fulfill({
+          status: 202,
+          contentType: 'application/json',
+          body: JSON.stringify({ deleted: true }),
+        });
       } else {
         await route.continue();
       }
@@ -316,7 +328,19 @@ test.describe('Rider Recruit Candidate H5 - Complete Acceptance Suite (AC1-AC7)'
     await expect(page.getByTestId('privacy-withdraw-error')).toContainText('服务端撤回删除失败');
     expect(await page.evaluate(() => window.localStorage.length)).toBeGreaterThan(0);
 
-    // Attempt 3 -> Real server withdraw succeeds (deleted=true) -> wipes localStorage/sessionStorage & invalidates old token
+    // Attempt 3 -> HTTP 200 with string "false" (must reject non-boolean deleted)
+    await page.getByTestId('privacy-withdraw-retry-btn').click();
+    await expect(page.getByTestId('privacy-withdraw-error')).toContainText('deleted !== true');
+    await expect(page.getByTestId('consent-view')).toHaveCount(0);
+    expect(await page.evaluate(() => window.localStorage.length)).toBeGreaterThan(0);
+
+    // Attempt 4 -> HTTP 202 Accepted (must require strict HTTP 200)
+    await page.getByTestId('privacy-withdraw-retry-btn').click();
+    await expect(page.getByTestId('privacy-withdraw-error')).toContainText('HTTP 202');
+    await expect(page.getByTestId('consent-view')).toHaveCount(0);
+    expect(await page.evaluate(() => window.localStorage.length)).toBeGreaterThan(0);
+
+    // Attempt 5 -> Real server withdraw succeeds (HTTP 200 & deleted===true) -> wipes localStorage/sessionStorage & invalidates old token
     await page.getByTestId('privacy-withdraw-retry-btn').click();
     await expect(page.getByTestId('consent-view')).toBeVisible();
     await expect(page.getByTestId('consent-notice')).toContainText('服务端已确认撤回授权并删除');

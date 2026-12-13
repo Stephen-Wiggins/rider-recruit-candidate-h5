@@ -367,8 +367,8 @@ export const App: React.FC = () => {
     setBusy(true);
     try {
       const res = await withdrawConsent(sessionToken);
-      if (!res.deleted) {
-        setWithdrawError('服务端未返回删除确认（deleted != true），你的会话仍保留，请稍后重试。');
+      if (res?.deleted !== true) {
+        setWithdrawError('服务端未返回删除确认（deleted !== true），你的会话仍保留，请稍后重试。');
         return;
       }
       // AC4: Only wipe local state & confirm server deletion AFTER server returns deleted=true
