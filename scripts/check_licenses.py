@@ -131,37 +131,79 @@ def extract_python_license(dist: importlib.metadata.Distribution) -> str:
     return "UNKNOWN"
 
 
-def _pkg_name_from_req(req: str) -> str:
-    return re.split(r"[\s\[<>=!~;@]", req.strip(), maxsplit=1)[0].strip().lower().replace("_", "-")
+def _parse_req(req: str) -> tuple[str, list[str], str | None]:
+    """Parse PEP 508 requirement string -> (normalized_name, extras, marker_expr)."""
+    base, sep, marker = req.partition(";")
+    marker_expr = marker.strip() if sep else None
+    m = re.match(r"^\s*([A-Za-z0-9_.-]+)(?:\[([^\]]+)\])?", base.strip())
+    if not m:
+        return "", [], marker_expr
+    name = m.group(1).lower().replace("_", "-")
+    extras = [e.strip().lower() for e in (m.group(2) or "").split(",") if e.strip()]
+    return name, extras, marker_expr
 
 
-def _collect_prod_python_names(pyproject_path: Path) -> set[str]:
+def _marker_active(marker_expr: str | None, enabled_extras: set[str]) -> bool:
+    if not marker_expr:
+        return True
+    try:
+        from packaging.markers import Marker  # type: ignore[import-not-found]
+
+        marker = Marker(marker_expr)
+        if "extra" in marker_expr:
+            return any(marker.evaluate({"extra": ex}) for ex in enabled_extras)
+        return marker.evaluate()
+    except ImportError:
+        extra_matches = re.findall(r"extra\s*==\s*['\"]([^'\"]+)['\"]", marker_expr)
+        if extra_matches:
+            return any(ex.lower() in enabled_extras for ex in extra_matches)
+        py_lt = re.search(r"python_version\s*<\s*['\"](\d+)\.(\d+)['\"]", marker_expr)
+        if py_lt:
+            req_ver = (int(py_lt.group(1)), int(py_lt.group(2)))
+            if sys.version_info[:2] >= req_ver:
+                return False
+        if "sys_platform == 'win32'" in marker_expr or 'sys_platform == "win32"' in marker_expr:
+            return sys.platform == "win32"
+        return True
+
+
+def _collect_prod_python_names(pyproject_path: Path) -> tuple[set[str], list[str]]:
     data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
-    roots = [_pkg_name_from_req(r) for r in data.get("project", {}).get("dependencies", [])]
-    visited: set[str] = set()
-    queue = list(roots)
+    queue: list[tuple[str, set[str]]] = []
+    for raw_req in data.get("project", {}).get("dependencies", []):
+        name, extras, _ = _parse_req(raw_req)
+        if name:
+            queue.append((name, set(extras)))
+    visited: dict[str, set[str]] = {}
+    missing: list[str] = []
     while queue:
-        cur = queue.pop()
-        if not cur or cur in visited:
+        cur, req_extras = queue.pop()
+        prev_extras = visited.get(cur)
+        if prev_extras is not None and req_extras.issubset(prev_extras):
             continue
-        visited.add(cur)
+        merged_extras = (prev_extras or set()) | req_extras
+        visited[cur] = merged_extras
         try:
             dist = importlib.metadata.distribution(cur)
         except importlib.metadata.PackageNotFoundError:
+            if cur not in missing:
+                missing.append(cur)
             continue
         for req in dist.requires or []:
-            # Skip optional extra-only dependencies
-            if "extra ==" in req or "extra==" in req:
+            dep_name, dep_extras, marker_expr = _parse_req(req)
+            if not dep_name or not _marker_active(marker_expr, merged_extras):
                 continue
-            dep = _pkg_name_from_req(req)
-            if dep and dep not in visited:
-                queue.append(dep)
-    return visited
+            queue.append((dep_name, set(dep_extras)))
+    return set(visited.keys()), missing
 
 
 def check_python_packages(min_count: int, prod_pyproject: Path | None = None) -> list[str]:
     violations: list[str] = []
-    allowed_names = _collect_prod_python_names(prod_pyproject) if prod_pyproject else None
+    allowed_names: set[str] | None = None
+    if prod_pyproject is not None:
+        allowed_names, missing = _collect_prod_python_names(prod_pyproject)
+        for pkg in sorted(missing):
+            violations.append(f"[python] required production package missing from environment: '{pkg}'")
     checked = 0
     for dist in sorted(importlib.metadata.distributions(), key=lambda d: (d.metadata.get("Name") or "").lower()):
         name = (dist.metadata.get("Name") or "unknown").strip()

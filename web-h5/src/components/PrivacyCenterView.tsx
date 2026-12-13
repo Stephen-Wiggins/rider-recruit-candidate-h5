@@ -5,6 +5,7 @@ import type { Candidate, HealthCertStatus, JobType } from '../types/contract';
 interface PrivacyCenterViewProps {
   candidate: Candidate;
   busy: boolean;
+  withdrawError: string | null;
   onUpdate: (payload: {
     name?: string;
     phone?: string;
@@ -17,6 +18,7 @@ interface PrivacyCenterViewProps {
   }) => Promise<void>;
   onDownloadCopy: () => Promise<Record<string, unknown> | null>;
   onWithdrawAndDelete: () => Promise<void>;
+  onLocalClearOnly: () => void;
   onOpenHandoff: () => void;
   onBack: () => void;
 }
@@ -37,9 +39,11 @@ const HEALTH_LABELS: Record<HealthCertStatus, string> = {
 export const PrivacyCenterView: React.FC<PrivacyCenterViewProps> = ({
   candidate,
   busy,
+  withdrawError,
   onUpdate,
   onDownloadCopy,
   onWithdrawAndDelete,
+  onLocalClearOnly,
   onOpenHandoff,
   onBack,
 }) => {
@@ -298,6 +302,32 @@ export const PrivacyCenterView: React.FC<PrivacyCenterViewProps> = ({
             >
               {exportedPreview}
             </pre>
+          )}
+
+          {withdrawError && (
+            <div className="status-banner status-banner--error" data-testid="privacy-withdraw-error" role="alert">
+              <div>{withdrawError}</div>
+              <div className="btn-row" style={{ marginTop: '0.5rem' }}>
+                <button
+                  type="button"
+                  className="btn btn--danger btn--sm"
+                  data-testid="privacy-withdraw-retry-btn"
+                  disabled={busy}
+                  onClick={onWithdrawAndDelete}
+                >
+                  重试服务端撤回并删除
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  data-testid="privacy-local-clear-only-btn"
+                  disabled={busy}
+                  onClick={onLocalClearOnly}
+                >
+                  仅清空本机缓存（不代表服务端已删）
+                </button>
+              </div>
+            </div>
           )}
 
           {!confirmWithdraw ? (

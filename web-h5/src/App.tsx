@@ -72,6 +72,7 @@ export const App: React.FC = () => {
 
   const [isOffline, setIsOffline] = useState<boolean>(() => !navigator.onLine);
   const [reconnectNotice, setReconnectNotice] = useState<string | null>(null);
+  const [withdrawError, setWithdrawError] = useState<string | null>(null);
   const [handoffModal, setHandoffModal] = useState<HandoffResponse | null>(null);
 
   // Hydrate persisted session on mount (supports refresh & offline recovery)
@@ -335,28 +336,59 @@ export const App: React.FC = () => {
     }
   };
 
+  const resetLocalSessionState = useCallback((bannerText: string) => {
+    clearAllClientData();
+    setSessionId(null);
+    setSessionToken(null);
+    setCandidate(null);
+    setProgress({ done: 0, total: 7, fields: [] });
+    setMessages([]);
+    setBooking(null);
+    setStations([]);
+    setDraft('');
+    setReconnectNotice(null);
+    setWithdrawError(null);
+    setNotice(bannerText);
+    setView('consent');
+  }, []);
+
   const handleWithdrawAndDelete = async () => {
+    setWithdrawError(null);
+    if (isOffline || !navigator.onLine) {
+      setWithdrawError(
+        '当前处于离线状态，无法向服务端确认撤回与删除。你的会话仍保留，请在联网后点击重试；或选择仅清空本机缓存。'
+      );
+      return;
+    }
+    if (!sessionToken) {
+      setWithdrawError('当前会话令牌缺失，无法确认服务端删除，请刷新后重试或仅清空本机缓存。');
+      return;
+    }
     setBusy(true);
     try {
-      if (sessionToken && !isOffline) {
-        await withdrawConsent(sessionToken);
+      const res = await withdrawConsent(sessionToken);
+      if (!res.deleted) {
+        setWithdrawError('服务端未返回删除确认（deleted != true），你的会话仍保留，请稍后重试。');
+        return;
       }
+      // AC4: Only wipe local state & confirm server deletion AFTER server returns deleted=true
+      resetLocalSessionState(
+        '服务端已确认撤回授权并删除全部档案与保险箱令牌，同时已清空本机全部缓存与会话记录。'
+      );
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '网络或服务端异常';
+      setWithdrawError(
+        `服务端撤回删除失败（${msg}），服务端数据可能尚未删除，本机会话暂未清空，请重试。`
+      );
     } finally {
-      // AC4: Always wipe ALL local storage, session storage, and in-memory state
-      clearAllClientData();
-      setSessionId(null);
-      setSessionToken(null);
-      setCandidate(null);
-      setProgress({ done: 0, total: 7, fields: [] });
-      setMessages([]);
-      setBooking(null);
-      setStations([]);
-      setDraft('');
-      setReconnectNotice(null);
-      setNotice('已撤回授权并删除服务端信息，同时已清空本机全部本地缓存与会话记录。');
-      setView('consent');
       setBusy(false);
     }
+  };
+
+  const handleLocalClearOnly = () => {
+    resetLocalSessionState(
+      '仅已清空本机浏览器缓存与本地会话；由于服务端尚未确认删除，请在联网后重新核对或联系人工处理。'
+    );
   };
 
   return (
@@ -420,11 +452,16 @@ export const App: React.FC = () => {
         <PrivacyCenterView
           candidate={candidate}
           busy={busy}
+          withdrawError={withdrawError}
           onUpdate={handleUpdatePrivacy}
           onDownloadCopy={handleDownloadCopy}
           onWithdrawAndDelete={handleWithdrawAndDelete}
+          onLocalClearOnly={handleLocalClearOnly}
           onOpenHandoff={() => void handleOpenHandoff()}
-          onBack={() => setView(previousView === 'booking_result' && booking ? 'booking_result' : 'chat')}
+          onBack={() => {
+            setWithdrawError(null);
+            setView(previousView === 'booking_result' && booking ? 'booking_result' : 'chat');
+          }}
         />
       )}
 

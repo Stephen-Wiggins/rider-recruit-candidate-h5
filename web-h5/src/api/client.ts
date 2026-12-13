@@ -30,7 +30,8 @@ export class ApiClientError extends Error {
 async function request<T>(
   path: string,
   options: RequestInit = {},
-  sessionToken?: string | null
+  sessionToken?: string | null,
+  timeoutMs = 10_000
 ): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -39,10 +40,23 @@ async function request<T>(
   if (sessionToken) {
     headers['X-Session-Token'] = sessionToken;
   }
-  const resp = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  let resp: Response;
+  try {
+    resp = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+      signal: options.signal ?? controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new ApiClientError(408, 'REQUEST_TIMEOUT', '请求超时，请检查网络后重试');
+    }
+    throw new ApiClientError(0, 'NETWORK_ERROR', '网络连接异常，请稍后重试');
+  } finally {
+    window.clearTimeout(timer);
+  }
   const text = await resp.text();
   let data: unknown = null;
   try {

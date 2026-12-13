@@ -28,3 +28,15 @@ def test_spdx_evaluator_and_or_precedence_and_forbidden_licenses() -> None:
     assert mod.evaluate_spdx("Apache-2.0 AND GPL-2.0") is False
     assert mod.evaluate_spdx("UNKNOWN") is False
     assert mod.evaluate_spdx("") is False
+
+
+def test_missing_required_prod_package_is_flagged(tmp_path: Path) -> None:
+    mod = _load_checker()
+    fake = tmp_path / "pyproject.toml"
+    fake.write_text(
+        '[project]\nname = "demo"\ndependencies = ["definitely-nonexistent-pkg-xyz>=1.0"]\n',
+        encoding="utf-8",
+    )
+    violations = mod.check_python_packages(min_count=1, prod_pyproject=fake)
+    assert any("definitely-nonexistent-pkg-xyz" in v for v in violations)
+

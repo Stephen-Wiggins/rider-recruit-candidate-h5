@@ -90,7 +90,7 @@ bash scripts/verify.sh
 | **AC2 告知同意门禁** | `ConsentView.tsx` 未勾选按钮 `disabled`；拒绝跳转 `RejectExitView.tsx` 电话热线；提交 `consent_version`、`consent_at`、`source_channel` |
 | **AC3 AI 身份全屏可见** | `AiBanner.tsx` 顶部 Sticky 常驻「本服务由 AI 提供 · 可随时转人工」，Playwright 在同意/拒绝/对话/预约结果/隐私中心 5 屏逐屏断言可见 |
 | **AC4 个人信息自助** | `PrivacyCenterView.tsx` 实现查看（掩码 `王**`/`138****8000`）、更正、下载 JSON 副本、撤回授权并删除（服务端销毁令牌 + 前端清空 `localStorage`/`sessionStorage`）、联系人工 |
-| **AC5 响应式与 150% 字体** | 全站 `rem` + `flex-wrap` + `overflow-wrap: anywhere`；实测 375/390/414 正常与 150% 字体放大 12 张截图均 `overflowX: false`（见 `docs/screenshots/layout-check-report.json`） |
+| **AC5 响应式与 150% 字体** | 全站 `rem` + `flex-wrap` + `overflow-wrap: anywhere`；实测 4 页面 × 3 宽度（375/390/414）× 2 字体缩放（100%/150%）共 24 组全矩阵截图均 `overflowX: false`（见 `docs/screenshots/layout-check-report.json`） |
 | **AC6 断网 10 秒恢复** | `App.tsx` 本地快照 + `online`/`offline` 监听 + 重连拉取 `/api/v1/agent/sessions/{id}`；Playwright 实测 `context.setOffline(true)` 持续 >10 秒后恢复，进度 `3/7` 与输入草稿完好 |
 | **AC7 一条命令 E2E 全绿** | `bash scripts/verify.sh` 与 `docs/VERIFICATION.md` 完整记录命令、输入与期望输出 |
 

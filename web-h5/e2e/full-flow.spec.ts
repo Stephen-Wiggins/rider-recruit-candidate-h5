@@ -25,6 +25,21 @@ async function assertAiBannerVisible(page: Page) {
   await expect(banner).toContainText('本服务由 AI 提供 · 可随时转人工');
 }
 
+async function captureFullResponsiveMatrix(page: Page, screen: string, prefix: string) {
+  const viewports: Array<[number, number]> = [
+    [375, 812],
+    [390, 844],
+    [414, 896],
+  ];
+  for (const [w, h] of viewports) {
+    await checkLayoutAndCapture(page, screen, w, h, 100, `${prefix}-${w}w-100pct.png`);
+    await checkLayoutAndCapture(page, screen, w, h, 150, `${prefix}-${w}w-150pct.png`);
+  }
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '100%';
+  });
+}
+
 async function checkLayoutAndCapture(
   page: Page,
   screen: string,
@@ -105,16 +120,8 @@ test.describe('Rider Recruit Candidate H5 - Complete Acceptance Suite (AC1-AC7)'
     const startBtn = page.getByTestId('consent-start-btn');
     await expect(startBtn).toBeDisabled();
 
-    // Capture AC5 responsive screenshots on Consent View (375, 390, 414 normal + 375 @ 150% font)
-    await checkLayoutAndCapture(page, 'consent', 375, 812, 100, '01-consent-375w-100pct.png');
-    await checkLayoutAndCapture(page, 'consent', 390, 844, 100, '02-consent-390w-100pct.png');
-    await checkLayoutAndCapture(page, 'consent', 414, 896, 100, '03-consent-414w-100pct.png');
-    await checkLayoutAndCapture(page, 'consent', 375, 812, 150, '04-consent-375w-150pct.png');
-
-    // Reset font scale to 100%
-    await page.evaluate(() => {
-      document.documentElement.style.fontSize = '100%';
-    });
+    // Capture full 6-combo AC5 responsive matrix on Consent View (375/390/414 x 100%/150%)
+    await captureFullResponsiveMatrix(page, 'consent', '01-consent');
 
     // Reject path leads to phone hotline exit and AI banner stays visible
     await page.getByTestId('consent-reject-btn').click();
@@ -181,16 +188,14 @@ test.describe('Rider Recruit Candidate H5 - Complete Acceptance Suite (AC1-AC7)'
     await sendChat('1996-05');
     await expect(page.getByTestId('progress-text')).toContainText('3/7');
 
-    // AC6: Real 10-second offline disconnect -> restore -> verify session & progress intact
+    // AC6: Real 10-second offline disconnect via browser network stack (no manual event dispatch)
     await context.setOffline(true);
-    await page.evaluate(() => window.dispatchEvent(new Event('offline')));
     await expect(page.getByTestId('offline-banner')).toBeVisible();
     await page.getByTestId('chat-input').fill('晴岚区云杉街道');
     await page.waitForTimeout(10_200);
 
-    // Reconnect after >10s
+    // Reconnect after >10s -> browser fires real online event and session syncs intact
     await context.setOffline(false);
-    await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await expect(page.getByTestId('reconnect-banner')).toBeVisible();
     await expect(page.getByTestId('progress-text')).toContainText('3/7');
     await expect(page.getByTestId('chat-input')).toHaveValue('晴岚区云杉街道');
@@ -209,14 +214,8 @@ test.describe('Rider Recruit Candidate H5 - Complete Acceptance Suite (AC1-AC7)'
     await expect(page.getByTestId('station-list')).toBeVisible();
     await expect(page.getByTestId('station-card-st_demo_01')).toBeVisible();
 
-    // Capture Chat + Policy + Station view at 375w/390w/414w & 150% font scale
-    await checkLayoutAndCapture(page, 'chat-complete', 375, 812, 100, '05-chat-375w-100pct.png');
-    await checkLayoutAndCapture(page, 'chat-complete', 390, 844, 100, '06-chat-390w-100pct.png');
-    await checkLayoutAndCapture(page, 'chat-complete', 414, 896, 100, '07-chat-414w-100pct.png');
-    await checkLayoutAndCapture(page, 'chat-complete', 375, 812, 150, '08-chat-375w-150pct.png');
-    await page.evaluate(() => {
-      document.documentElement.style.fontSize = '100%';
-    });
+    // Capture full 6-combo matrix on Chat + Policy + Station view
+    await captureFullResponsiveMatrix(page, 'chat-complete', '02-chat');
 
     // Book first station slot -> Booking Result View
     await page.getByTestId('book-station-st_demo_01').click();
@@ -230,12 +229,8 @@ test.describe('Rider Recruit Candidate H5 - Complete Acceptance Suite (AC1-AC7)'
     await page.getByTestId('booking-nav-btn').click();
     await expect(page.getByTestId('booking-nav-panel')).toBeVisible();
 
-    // Capture Booking Result View at 375w & 150% font scale
-    await checkLayoutAndCapture(page, 'booking-result', 375, 812, 100, '09-booking-375w-100pct.png');
-    await checkLayoutAndCapture(page, 'booking-result', 414, 896, 150, '10-booking-414w-150pct.png');
-    await page.evaluate(() => {
-      document.documentElement.style.fontSize = '100%';
-    });
+    // Capture full 6-combo matrix on Booking Result View
+    await captureFullResponsiveMatrix(page, 'booking-result', '03-booking');
 
     // Reschedule slot
     const originalSlot = await page.getByTestId('booking-slot-start').textContent();
@@ -271,12 +266,8 @@ test.describe('Rider Recruit Candidate H5 - Complete Acceptance Suite (AC1-AC7)'
     expect(download.suggestedFilename()).toMatch(/^rider-info-copy-.*\.json$/);
     await expect(page.getByTestId('privacy-export-preview')).toContainText('晴岚区滨河路街道');
 
-    // Capture Privacy Center at 375w normal & 390w @ 150% font scale
-    await checkLayoutAndCapture(page, 'privacy-center', 375, 812, 100, '11-privacy-375w-100pct.png');
-    await checkLayoutAndCapture(page, 'privacy-center', 390, 844, 150, '12-privacy-390w-150pct.png');
-    await page.evaluate(() => {
-      document.documentElement.style.fontSize = '100%';
-    });
+    // Capture full 6-combo matrix on Privacy Center
+    await captureFullResponsiveMatrix(page, 'privacy-center', '04-privacy');
 
     // 4) Contact human modal
     await page.getByTestId('privacy-contact-human-btn').click();
@@ -284,15 +275,51 @@ test.describe('Rider Recruit Candidate H5 - Complete Acceptance Suite (AC1-AC7)'
     await expect(page.getByTestId('handoff-call-link')).toHaveAttribute('href', /^tel:/);
     await page.getByTestId('handoff-close-btn').click();
 
-    // 5) Withdraw consent & delete -> MUST wipe localStorage & sessionStorage and return to Consent View
-    const localKeysBefore = await page.evaluate(() => Object.keys(window.localStorage).length);
-    expect(localKeysBefore).toBeGreaterThan(0);
+    // 5) AC4 withdraw failure resilience (offline & HTTP 500 MUST NOT lie or clear session) + real delete + old token invalidation
+    const snapBefore = await page.evaluate(() => window.localStorage.getItem('rider_recruit_h5_session_v1'));
+    expect(snapBefore).toBeTruthy();
+    const oldToken = JSON.parse(snapBefore as string).session_token as string;
+    expect(oldToken).toBeTruthy();
 
     await page.getByTestId('privacy-withdraw-btn').click();
-    await page.getByTestId('privacy-withdraw-confirm-btn').click();
 
+    // 5a) Offline withdraw must block & keep session intact
+    await context.setOffline(true);
+    await page.getByTestId('privacy-withdraw-confirm-btn').click();
+    await expect(page.getByTestId('privacy-withdraw-error')).toContainText('离线状态');
+    expect(await page.evaluate(() => window.localStorage.length)).toBeGreaterThan(0);
+    await context.setOffline(false);
+
+    // 5b) Server HTTP 500 & timeout on withdraw must show honest error, offer retry, and keep session intact
+    let withdrawAttempt = 0;
+    await page.route('**/api/v1/privacy/withdraw', async (route) => {
+      withdrawAttempt += 1;
+      if (withdrawAttempt === 1) {
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ code: 'INTERNAL_ERROR', message: 'simulated 500' }),
+        });
+      } else if (withdrawAttempt === 2) {
+        await route.abort('timedout');
+      } else {
+        await route.continue();
+      }
+    });
+    // Attempt 1 -> HTTP 500
+    await page.getByTestId('privacy-withdraw-retry-btn').click();
+    await expect(page.getByTestId('privacy-withdraw-error')).toContainText('服务端撤回删除失败');
+    expect(await page.evaluate(() => window.localStorage.length)).toBeGreaterThan(0);
+
+    // Attempt 2 -> Network timeout
+    await page.getByTestId('privacy-withdraw-retry-btn').click();
+    await expect(page.getByTestId('privacy-withdraw-error')).toContainText('服务端撤回删除失败');
+    expect(await page.evaluate(() => window.localStorage.length)).toBeGreaterThan(0);
+
+    // Attempt 3 -> Real server withdraw succeeds (deleted=true) -> wipes localStorage/sessionStorage & invalidates old token
+    await page.getByTestId('privacy-withdraw-retry-btn').click();
     await expect(page.getByTestId('consent-view')).toBeVisible();
-    await expect(page.getByTestId('consent-notice')).toContainText('已清空本机全部本地缓存与会话记录');
+    await expect(page.getByTestId('consent-notice')).toContainText('服务端已确认撤回授权并删除');
 
     const storageAfter = await page.evaluate(() => ({
       localLen: window.localStorage.length,
@@ -300,6 +327,14 @@ test.describe('Rider Recruit Candidate H5 - Complete Acceptance Suite (AC1-AC7)'
     }));
     expect(storageAfter.localLen).toBe(0);
     expect(storageAfter.sessionLen).toBe(0);
+
+    // Confirm old session_token is rejected by backend with 401 SESSION_INVALID
+    const oldSessionResp = await page.request.get('/api/v1/privacy/me', {
+      headers: { 'X-Session-Token': oldToken },
+    });
+    expect(oldSessionResp.status()).toBe(401);
+    const oldSessionBody = await oldSessionResp.json();
+    expect(oldSessionBody.code).toBe('SESSION_INVALID');
 
     expect(consoleErrors).toEqual([]);
   });

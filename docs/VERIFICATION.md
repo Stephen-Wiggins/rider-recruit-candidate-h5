@@ -61,8 +61,8 @@ bash scripts/verify.sh
   2. **AC3 AI 身份标识全屏可见**：在告知同意页、拒绝电话页、对话页、预约结果页、个人信息自助页 5 个页面均断言顶部 Sticky 条 `data-testid="ai-identity-banner"` 可见且包含「本服务由 AI 提供 · 可随时转人工」。
   3. **AC1 语音回退 + 政策问答 + 7 项采集 + 站点预约/改约/取消**：点击语音输入按钮在无语音环境优雅回退文字输入并提示 → 提问「薪资怎么算？」渲染带出处标签（`v2026.1`）与免责声明的政策卡 → 依次完成 7 项采集（进度 `1/7` 至 `7/7`）→ 渲染 3 个合成站点推荐卡（距离/在招人数/可约时段）→ 选时段预约跳转结果页（导航、改约、取消、到站须知、站长虚拟号 `tel:` 均验证通过）。
   4. **AC6 断网 10 秒恢复**：在进度 `3/7` 时调用 `context.setOffline(true)` 真实断网并保持 >10 秒，同时在输入框暂存未发送草稿 `晴岚区云杉街道`；恢复在线 `context.setOffline(false)` 后出现同步恢复提示，进度仍为 `3/7` 且草稿完好，随后无缝走完剩余 4 项。
-  5. **AC4 个人信息自助四项权利**：查看脱敏掩码（`王**`、`138****8000`）→ 更正意向区域为 `晴岚区滨河路街道` → 下载 JSON 副本文件（`rider-info-copy-*.json`）→ 打开联系人工弹窗 → 点击「撤回授权并删除」确认后跳回初始同意页，断言 `window.localStorage.length === 0` 且 `window.sessionStorage.length === 0`。
-  6. **AC5 响应式与 150% 字体放大零溢出**：在 `375×812`、`390×844`、`414×896` 正常字体（100%）与 150% 根字体放大下共采集 12 张全页截图，并自动断言 `document.documentElement.scrollWidth <= document.documentElement.clientWidth`，输出 [`docs/screenshots/layout-check-report.json`](screenshots/layout-check-report.json)（12/12 `overflowX: false`、`allPassed: true`，0 控制台未捕获异常）。
+  5. **AC4 个人信息自助四项权利及异常保护**：查看脱敏掩码（`王**`、`138****8000`）→ 更正意向区域为 `晴岚区滨河路街道` → 下载 JSON 副本文件（`rider-info-copy-*.json`）→ 打开联系人工弹窗 → 依次验证**离线撤回拦截、服务端 HTTP 500 拦截、请求超时拦截**（均保留本地会话并明确提示未确认服务端删除 + 提供重试/仅清本机入口）→ 重试撤回拿到 `deleted: true` 后跳回初始同意页，断言 `window.localStorage.length === 0`、`window.sessionStorage.length === 0`，且原 `session_token` 访问 `/api/v1/privacy/me` 返回 `401 SESSION_INVALID`。
+  6. **AC5 响应式与 150% 字体放大零溢出（24/24 全矩阵）**：在 4 个核心页面 × `375×812` / `390×844` / `414×896` × 100% / 150% 根字体缩放共 24 组全组合下采集截图并自动断言 `document.documentElement.scrollWidth <= document.documentElement.clientWidth`，输出 [`docs/screenshots/layout-check-report.json`](screenshots/layout-check-report.json)（24/24 `overflowX: false`、`allPassed: true`，0 控制台未捕获异常）。
 
 ### 2.5 Docker Compose 一键启动端到端验证
 
